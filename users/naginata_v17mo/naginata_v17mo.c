@@ -15,12 +15,15 @@
  */
 
 #include QMK_KEYBOARD_H
+#include "keymap_japanese.h"
 #include "naginata.h"
-#include "unicode_P.h"
 #if defined(NG_BMP)
 #   include "bmp_host_driver.h"
-#   include "keyboards/ble_micro_pro/keymaps/naginata_v17m/bmp_send_string.h"
+#   include "keyboards/ble_micro_pro/keymaps/naginata_v17mo/bmp_send_string.h"
+#   include "keyboards/ble_micro_pro/keymaps/naginata_v17mo/bmp_unicode.h"
 #   define BMP_DELAY 40
+#else
+#   include "unicode_P.h"
 #endif
 
 #include <string.h>
@@ -28,6 +31,7 @@
 // 修正: naginata.hはextern宣言のみになったので、実体はここで定義する
 user_config_t naginata_config;
 
+static void ng_ime_complete(void);
 static bool naginata_type(const uint16_t, const keyrecord_t *);
 
 static bool is_naginata = false; // 薙刀式がオンかオフか
@@ -140,12 +144,31 @@ static void naginata_clear(void) {
 }
 
 void ng_send_unicode_string_P(const char *str) {
+#if defined(NG_BMP)
   switch (naginata_config.os) {
     case NG_WIN:
-      tap_code16(LSFT(LCTL(KC_INTERNATIONAL_4))); // Shift+Ctrl+変換
-      tap_code(KC_GRAVE);
+      ng_ime_complete();
+      bmp_send_string(SS_DELAY(80));
+      bmp_send_unicode_string(str);
+      break;
+    case NG_LINUX:
+      bmp_send_string(SS_LCTL(" "));
+      bmp_send_unicode_string(str);
+      bmp_send_string(SS_TAP(X_INTERNATIONAL_2)); // ひらがな
+      break;
+    case NG_MAC:
+      // Ishizuki https://github.com/eswai/Ishizuki が必要
+      bmp_send_unicode_string(str);
+      break;
+    case NG_IOS:
+      break;
+  }
+#else
+  switch (naginata_config.os) {
+    case NG_WIN:
+      ng_ime_complete();
+      wait_ms(80);
       send_unicode_string_P(str);
-      tap_code(KC_INTERNATIONAL_2); // ひらがな
       break;
     case NG_LINUX:
       tap_code16(LCTL(KC_SPACE));
@@ -153,17 +176,11 @@ void ng_send_unicode_string_P(const char *str) {
       tap_code(KC_INTERNATIONAL_2); // ひらがな
       break;
     case NG_MAC:
-#if defined(NG_USE_KAWASEMI)
-      // かわせみ専用
-      tap_code16(MEH(KC_LANGUAGE_1));   // Control+Option+Shift+(Mac)かな
-      send_unicode_string_P(str);
-      tap_code(KC_LANGUAGE_1);  // (Mac)かな
-#else
       // Ishizuki https://github.com/eswai/Ishizuki が必要
       send_unicode_string_P(str);
-#endif
       break;
   }
+#endif
 }
 
 #if defined(NG_BMP)
@@ -641,37 +658,21 @@ static void ng_ime_complete(void) {
       bmp_send_string("/\n\b");
       break;
   }
-#elif defined(NG_USE_DIC)
-  switch (naginata_config.os) {
-    case NG_LINUX:
-      tap_code(KC_LANGUAGE_2);  // (Mac)英数
-      tap_code(KC_INTERNATIONAL_2); // ひらがな
-      break;
-    default:
-      tap_code(KC_SLASH);
-      tap_code(KC_ENTER);
-      tap_code(KC_BACKSPACE);
-      break;
-  }
 #else
   switch (naginata_config.os) {
     case NG_WIN:
-      tap_code16(LSFT(LCTL(KC_INTERNATIONAL_4))); // Shift+Ctrl+変換
-      tap_code16(LSFT(LCTL(KC_INTERNATIONAL_4))); // Shift+Ctrl+変換
+      tap_code(KC_SLASH);
+      tap_code(KC_ENTER);
+      tap_code(KC_BACKSPACE);
       break;
     case NG_LINUX:
       tap_code16(LCTL(KC_SPACE));
       tap_code(KC_INTERNATIONAL_2); // ひらがな
       break;
     case NG_MAC:
-# if defined(NG_USE_KAWASEMI)
-      tap_code16(MEH(KC_LANGUAGE_1));   // Control+Option+Shift+(Mac)かな
-      tap_code(KC_LANGUAGE_1);  // (Mac)かな
-# else
       tap_code(KC_LANGUAGE_2);  // (Mac)英数
       tap_code16(LSFT(KC_LANGUAGE_1));  // Shift+(Mac)かな
       tap_code(KC_LANGUAGE_1);  // (Mac)かな
-# endif
       break;
   }
 #endif
@@ -693,41 +694,30 @@ static void ng_ime_cancel(void) {
       bmp_send_string(SS_TAP(X_ESCAPE));
       break;
   }
-#elif defined(NG_USE_DIC)
+#else
   switch (naginata_config.os) {
     case NG_WIN:
-    case NG_LINUX:
       for (uint8_t c = 0; c < 4; c++) {
         tap_code(KC_ESCAPE);
       }
       break;
-    case NG_MAC:
-      tap_code(KC_NUM_LOCK);
-      break;
-  }
-#else
-  switch (naginata_config.os) {
-    case NG_WIN:
     case NG_LINUX:
       tap_code16(LSFT(LCTL(KC_INTERNATIONAL_5)));  // Shift+Ctrl+無変換x2
       tap_code16(LSFT(LCTL(KC_INTERNATIONAL_5)));
       break;
     case NG_MAC:
       tap_code(KC_NUM_LOCK);
-# if !defined(NG_USE_KAWASEMI)
       // ライブ変換対応
       tap_code(KC_NUM_LOCK);
       tap_code(KC_NUM_LOCK);
-# endif
       break;
   }
 #endif
 }
 
-#if defined(NG_BMP) || defined(NG_USE_DIC)
+#if defined(NG_BMP)
 // 辞書式用
 static void dic_send_string(const char *str) {
-#   if defined(NG_BMP)
   switch (naginata_config.os) {
     case NG_IOS:
       bmp_send_string(str);
@@ -740,15 +730,6 @@ static void dic_send_string(const char *str) {
       bmp_send_string(" \n");
       break;
   }
-#   else
-  if (naginata_config.os == NG_LINUX) {
-    send_string_with_delay_P(str, 8);
-  } else {
-    send_string_P(str);
-  }
-  tap_code(KC_SPACE);
-  tap_code(KC_ENTER);
-#   endif
 }
 #endif
 
@@ -1090,20 +1071,6 @@ static void ng_paste(void) {
       bmp_send_string(SS_LCMD("v")SS_DELAY(220));
       break;
   }
-#elif defined(NG_USE_DIC)
-  switch (naginata_config.os) {
-    case NG_WIN:
-      tap_code16_delay(LCTL(KC_V), LINUX_WAIT_MS);
-      break;
-    case NG_LINUX:
-      wait_ms(48);
-      tap_code16_delay(LCTL(KC_V), LINUX_WAIT_MS);
-      break;
-    case NG_MAC:
-      tap_code16(LCMD(KC_V));
-      wait_ms(305);
-      break;
-  }
 #else
   switch (naginata_config.os) {
     case NG_WIN:
@@ -1234,7 +1201,6 @@ static void ng_eof(void) {
 #if defined(NG_BMP)
   switch (naginata_config.os) {
     case NG_WIN:
-      bmp_send_string(SS_LSFT(SS_LCTL(SS_TAP(X_INTERNATIONAL_4)SS_TAP(X_INTERNATIONAL_4)))); // Shift+Ctrl+変換 x2
       bmp_send_string(SS_LCTL(SS_TAP(X_END)));
       break;
     case NG_LINUX:
@@ -1252,11 +1218,9 @@ static void ng_eof(void) {
       bmp_send_string(SS_LCMD(SS_TAP(X_LEFT)SS_TAP(X_DOWN)));
       break;
   }
-#elif defined(NG_USE_DIC)
+#else
   switch (naginata_config.os) {
     case NG_WIN:
-      tap_code16(LSFT(LCTL(KC_INTERNATIONAL_4))); // Shift+Ctrl+変換
-      tap_code16(LSFT(LCTL(KC_INTERNATIONAL_4))); // Shift+Ctrl+変換
       tap_code16(LCTL(KC_END));
       break;
     case NG_LINUX:
@@ -1267,20 +1231,6 @@ static void ng_eof(void) {
       tap_code(KC_LANGUAGE_2);  // (Mac)英数
       tap_code16(LSFT(KC_LANGUAGE_1));  // Shift+(Mac)かな
       tap_code(KC_LANGUAGE_1);  // (Mac)かな
-      tap_code16(LCMD(KC_LEFT));
-      tap_code16(LCMD(KC_DOWN));
-      break;
-  }
-#else
-  ng_ime_complete();
-  switch (naginata_config.os) {
-    case NG_WIN:
-      tap_code16(LCTL(KC_END));
-      break;
-    case NG_LINUX:
-      tap_code16_delay(LCTL(KC_END), LINUX_WAIT_MS);
-      break;
-    case NG_MAC:
       tap_code16(LCMD(KC_LEFT));
       tap_code16(LCMD(KC_DOWN));
       break;
@@ -1403,29 +1353,70 @@ static void ng_solidus(void) { // ／{改行}
       bmp_send_string("/"SS_TAP(X_F9)"\n");
       break;
   }
-#elif defined(NG_USE_DIC)
-  ng_ime_complete();
-  tap_code(KC_SLASH);
-  tap_code(KC_F9);
-  tap_code(KC_ENTER);
 #else
-  ng_send_unicode_string_P(PSTR("／"));
+  switch (naginata_config.os) {
+    case NG_WIN:
+      ng_ime_complete();
+      tap_code(KC_SLASH);
+      tap_code(KC_F9);
+      tap_code(KC_ENTER);
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("／"));
+      break;
+  }
 #endif
 }
 static void ng_white_circle(void) { // ○{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagimaru")); // "○"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagimaru")); // "○"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("○"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("○"));
 #endif
 }
 static void ng_vertical_line(void) { // ｜{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitase")); // "｜"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("|");
+        ng_ime_complete();
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string(SS_LSFT(SS_TAP(X_INTERNATIONAL_3)));
+        ng_ime_complete();
+      #else
+        ng_ime_complete();
+        dic_send_string(PSTR("nagitase")); // "｜"
+      #endif
+      break;
+    default:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("|\n");
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string(SS_LSFT(SS_TAP(X_INTERNATIONAL_3))"\n");
+      #else
+        ng_send_unicode_string_P(PSTR("｜"));
+      #endif
+      break;
+  }
 #else
-  ng_send_unicode_string_P(PSTR("｜"));
+  #if defined(ANSI_KEY_ONLY)
+    tap_code16(KC_PIPE);
+    tap_code(KC_ENTER);
+  #elif defined(JIS_KEY_ONLY)
+    tap_code16(JP_PIPE);
+    tap_code(KC_ENTER);
+  #else
+    ng_send_unicode_string_P(PSTR("｜"));
+  #endif
 #endif
 }
 static void ng_ellipsis(void) { // ……{改行}
@@ -1436,21 +1427,24 @@ static void ng_ellipsis(void) { // ……{改行}
       ng_ime_complete();
       break;
     default:
-      ng_ime_complete();
-      dic_send_string(PSTR("nagitete")); // "……"
+      ng_send_unicode_string_P(PSTR("……"));
       break;
   }
-#elif defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitete")); // "……"
 #else
   ng_send_unicode_string_P(PSTR("……"));
 #endif
 }
 static void ng_bar(void) { // ――{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagiyose")); // "──"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagiyose")); // "──"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("──"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("──"));
 #endif
@@ -1479,8 +1473,21 @@ static void ng_edit_s_end(void) { // +{End}
 #endif
 }
 static void ng_edit_kakutei_end(void) { // {Enter}{End}
+#if defined(NG_BMP)
   ng_ime_complete();
   ng_end();
+#else
+  switch (naginata_config.os) {
+    case NG_WIN:
+      tap_code(KC_ENTER);
+      ng_end();
+      break;
+    default:
+      ng_ime_complete();
+      ng_end();
+      break;
+  }
+#endif
 }
 static void ng_edit_delete_to_end(void) { // +{End}{BS}
 #if defined(NG_BMP)
@@ -1509,13 +1516,17 @@ static void ng_edit_3_space(void) { // {Space 3}
 }
 static void ng_edit_separate_line(void) { // 　　　×　　　×　　　×{改行 2}
 #if defined(NG_BMP)
-  ng_edit_3_space();  // {Space 3}
-  dic_send_string(PSTR("nagibatu")); // "　　　×　　　×　　　×"
-  bmp_send_string("\n");
-#elif defined(NG_USE_DIC)
-  ng_edit_3_space();  // {Space 3}
-  dic_send_string(PSTR("nagibatu")); // "　　　×　　　×　　　×"
-  tap_code(KC_ENTER);
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_edit_3_space();  // {Space 3}
+      dic_send_string(PSTR("nagibatu")); // "　　　×　　　×　　　×"
+      bmp_send_string("\n");
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("　　　×　　　×　　　×"));
+      bmp_send_string("\n");
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("　　　×　　　×　　　×"));
   tap_code(KC_ENTER);
@@ -1601,81 +1612,239 @@ static void ng_edit_serifu_zengyo(void) { // {Home}{→}{End}{Del 2}{←}
 }
 
 static void ng_left_parenthesis(void) { // ({改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagihimaka")); // "（"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("(");
+        ng_ime_complete();
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("*");
+        ng_ime_complete();
+      #else
+        ng_ime_complete();
+        dic_send_string(PSTR("nagihimaka")); // "（"
+      #endif
+      break;
+    default:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("(\n");
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("*\n");
+      #else
+        ng_send_unicode_string_P(PSTR("（"));
+      #endif
+      break;
+  }
 #else
-  ng_send_unicode_string_P(PSTR("（"));
+  #if defined(ANSI_KEY_ONLY)
+    tap_code16(KC_LEFT_PAREN);
+    tap_code(KC_ENTER);
+  #elif defined(JIS_KEY_ONLY)
+    tap_code16(JP_LPRN);
+    tap_code(KC_ENTER);
+  #else
+    ng_send_unicode_string_P(PSTR("（"));
+  #endif
 #endif
 }
 static void ng_right_parenthesis(void) { // ){改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitomaka")); // "）"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string(")");
+        ng_ime_complete();
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("(");
+        ng_ime_complete();
+      #else
+        ng_ime_complete();
+        dic_send_string(PSTR("nagitomaka")); // "）"
+      #endif
+      break;
+    default:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string(")\n");
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("(\n");
+      #else
+        ng_send_unicode_string_P(PSTR("）"));
+      #endif
+      break;
+  }
 #else
-  ng_send_unicode_string_P(PSTR("）"));
+  #if defined(ANSI_KEY_ONLY)
+    tap_code16(KC_RIGHT_PAREN);
+    tap_code(KC_ENTER);
+  #elif defined(JIS_KEY_ONLY)
+    tap_code16(JP_RPRN);
+    tap_code(KC_ENTER);
+  #else
+    ng_send_unicode_string_P(PSTR("）"));
+  #endif
 #endif
 }
 static void ng_left_corner_bracket(void) { // 「{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagihikaka")); // "「"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("[");
+        ng_ime_complete();
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("]");
+        ng_ime_complete();
+      #else
+        ng_ime_complete();
+        dic_send_string(PSTR("nagihikaka")); // "「"
+      #endif
+      break;
+    default:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("[\n");
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string("]\n");
+      #else
+        ng_send_unicode_string_P(PSTR("「"));
+      #endif
+      break;
+  }
 #else
-  ng_send_unicode_string_P(PSTR("「"));
+  #if defined(ANSI_KEY_ONLY)
+    tap_code16(KC_LEFT_BRACKET);
+    tap_code(KC_ENTER);
+  #elif defined(JIS_KEY_ONLY)
+    tap_code16(JP_LBRC);
+    tap_code(KC_ENTER);
+  #else
+    ng_send_unicode_string_P(PSTR("「"));
+  #endif
 #endif
 }
 static void ng_right_corner_bracket(void) { // 」{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitokaka")); // "」"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("]");
+        ng_ime_complete();
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string(SS_TAP(X_NONUS_HASH));
+        ng_ime_complete();
+      #else
+        ng_ime_complete();
+        dic_send_string(PSTR("nagitokaka")); // "」"
+      #endif
+      break;
+    default:
+      #if defined(ANSI_KEY_ONLY)
+        bmp_send_string("]\n");
+      #elif defined(JIS_KEY_ONLY)
+        bmp_send_string(SS_TAP(X_NONUS_HASH)"\n");
+      #else
+        ng_send_unicode_string_P(PSTR("」"));
+      #endif
+      break;
+  }
 #else
-  ng_send_unicode_string_P(PSTR("」"));
+  #if defined(ANSI_KEY_ONLY)
+    tap_code16(KC_RIGHT_BRACKET);
+    tap_code(KC_ENTER);
+  #elif defined(JIS_KEY_ONLY)
+    tap_code16(JP_RBRC);
+    tap_code(KC_ENTER);
+  #else
+    ng_send_unicode_string_P(PSTR("」"));
+  #endif
 #endif
 }
 static void ng_left_white_corner_bracket(void) { // 『{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagihinika")); // "『"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagihinika")); // "『"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("『"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("『"));
 #endif
 }
 static void ng_right_white_corner_bracket(void) { // 』{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitonika")); // "』"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagitonika")); // "』"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("』"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("』"));
 #endif
 }
 static void ng_left_black_lenticular_bracket(void) { // 【{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagihisuka")); // "【"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagihisuka")); // "【"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("【"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("【"));
 #endif
 }
 static void ng_right_black_lenticular_bracket(void) { // 】{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitosuka")); // "】"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagitosuka")); // "】"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("】"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("】"));
 #endif
 }
 static void ng_left_double_angle_bracket(void) { // 《{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagihiniya")); // "《"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagihiniya")); // "《"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("《"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("《"));
 #endif
 }
 static void ng_right_double_angle_bracket(void) { // 》{改行}
-#if defined(NG_BMP) || defined(NG_USE_DIC)
-  ng_ime_complete();
-  dic_send_string(PSTR("nagitoniya")); // "》"
+#if defined(NG_BMP)
+  switch (naginata_config.os) {
+    case NG_IOS:
+      ng_ime_complete();
+      dic_send_string(PSTR("nagitoniya")); // "》"
+      break;
+    default:
+      ng_send_unicode_string_P(PSTR("》"));
+      break;
+  }
 #else
   ng_send_unicode_string_P(PSTR("》"));
 #endif
@@ -1693,25 +1862,41 @@ static void ng_right_corner_bracket_next_line(void) { // 」{改行}{改行}
 }
 static void ng_right_corner_bracket_next_line_left_corner_bracket(void) { // 」{改行}{改行}「{改行}
 #if defined(NG_BMP)
-  ng_right_corner_bracket(); // 」{改行}
-  bmp_send_string("\n");
-  bmp_send_string(SS_DELAY(BMP_DELAY));
-  ng_left_corner_bracket(); // 「{改行}
+  switch (naginata_config.os) {
+    case NG_WIN:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n"SS_DELAY(16));
+      ng_left_corner_bracket(); // 「{改行}
+      break;
+    case NG_LINUX:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n"SS_DELAY(56));
+      ng_left_corner_bracket(); // 「{改行}
+      break;
+    case NG_MAC:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n");
+      ng_left_corner_bracket(); // 「{改行}
+      break;
+    case NG_IOS:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n");
+      bmp_send_string(SS_DELAY(BMP_DELAY));
+      ng_left_corner_bracket(); // 「{改行}
+      break;
+  }
 #else
   switch (naginata_config.os) {
+    case NG_WIN:
+      ng_right_corner_bracket(); // 」{改行}
+      tap_code_delay(KC_ENTER, 16);
+      ng_left_corner_bracket(); // 「{改行}
+      break;
     case NG_LINUX:
       ng_right_corner_bracket(); // 」{改行}
       tap_code_delay(KC_ENTER, 56);
       ng_left_corner_bracket(); // 「{改行}
       break;
-# if !defined(NG_USE_DIC) && !defined(NG_USE_KAWASEMI)
-    case NG_MAC:
-      ng_send_unicode_string_P(PSTR("」「"));
-      tap_code16(LCTL(KC_B)); // 1文字戻る
-      tap_code(KC_ENTER);
-      tap_code16(LCTL(KC_F)); // 1文字進む
-      break;
-# endif
     default:
       ng_right_corner_bracket(); // 」{改行}
       tap_code(KC_ENTER);
@@ -1722,12 +1907,27 @@ static void ng_right_corner_bracket_next_line_left_corner_bracket(void) { // 」
 }
 static void ng_right_corner_bracket_next_line_space(void) { // 」{改行}{改行}{Space}
 #if defined(NG_BMP)
-  ng_right_corner_bracket(); // 」{改行}
-  bmp_send_string("\n");
-  bmp_send_string(SS_DELAY(16));  // 秀丸エディタ対策
-  bmp_send_string(" ");
+  switch (naginata_config.os) {
+    case NG_WIN:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n"SS_DELAY(16)" ");
+      break;
+    case NG_LINUX:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n"SS_DELAY(48)" ");
+      break;
+    default:
+      ng_right_corner_bracket(); // 」{改行}
+      bmp_send_string("\n ");
+      break;
+  }
 #else
   switch (naginata_config.os) {
+    case NG_WIN:
+      ng_right_corner_bracket(); // 」{改行}
+      tap_code_delay(KC_ENTER, 16);
+      ng_send_unicode_string_P(PSTR("　"));
+      break;
     case NG_LINUX:
       ng_right_corner_bracket(); // 」{改行}
       tap_code_delay(KC_ENTER, 48);
@@ -2052,16 +2252,6 @@ void naginata_on(void) {
       bmp_send_string(SS_TAP(X_LANGUAGE_1));  // (Mac)かな
       break;
   }
-#elif defined(NG_USE_DIC)
-  switch (naginata_config.os) {
-    case NG_LINUX:
-      tap_code(KC_INTERNATIONAL_2); // ひらがな
-      tap_code(KC_INTERNATIONAL_2);
-      break;
-    default:
-      tap_code(KC_LANGUAGE_1);  // (Mac)かな
-      break;
-  }
 #else
   switch (naginata_config.os) {
     case NG_WIN:
@@ -2086,9 +2276,6 @@ void naginata_off(void) {
   clear_mods();
 #if defined(NG_BMP)
   bmp_send_string(SS_TAP(X_LANGUAGE_2));  // (Mac)英数
-#elif defined(NG_USE_DIC)
-  wait_ms(8); // キーを出力してから確定やIME操作までに、間を空ける
-  tap_code(KC_LANGUAGE_2);  // (Mac)英数
 #else
   wait_ms(8); // キーを出力してから確定やIME操作までに、間を空ける
   switch (naginata_config.os) {
@@ -2118,7 +2305,7 @@ bool naginata_state(void) {
 static void ng_set_unicode_mode(const uint8_t os) {
   switch (os) {
     case NG_WIN:
-      set_unicode_input_mode(UNICODE_MODE_WINCOMPOSE);
+      set_unicode_input_mode(UNICODE_MODE_BSD);
       break;
     case NG_MAC:
       set_unicode_input_mode(UNICODE_MODE_MACOS);
