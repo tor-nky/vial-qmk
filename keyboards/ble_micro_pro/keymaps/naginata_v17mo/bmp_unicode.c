@@ -111,27 +111,17 @@ void bmp_unicode_input_finish(void) {
 
 static void bmp_send_nibble_wrapper(uint8_t digit) {
     if (unicode_config.input_mode == UNICODE_MODE_WINDOWS) {
-        bmp_send_string(digit == 0 ? SS_TAP(X_KP_0) :
-                        digit == 1 ? SS_TAP(X_KP_1) :
-                        digit == 2 ? SS_TAP(X_KP_2) :
-                        digit == 3 ? SS_TAP(X_KP_3) :
-                        digit == 4 ? SS_TAP(X_KP_4) :
-                        digit == 5 ? SS_TAP(X_KP_5) :
-                        digit == 6 ? SS_TAP(X_KP_6) :
-                        digit == 7 ? SS_TAP(X_KP_7) :
-                        digit == 8 ? SS_TAP(X_KP_8) :
-                        digit == 9 ? SS_TAP(X_KP_9) :
-                        digit == 10 ? "a" :
-                        digit == 11 ? "b" :
-                        digit == 12 ? "c" :
-                        digit == 13 ? "d" :
-                        digit == 14 ? "e" :
-                                      "f");
+        const char *nibble[] = {
+            SS_TAP(X_KP_0), SS_TAP(X_KP_1), SS_TAP(X_KP_2), SS_TAP(X_KP_3), SS_TAP(X_KP_4),
+            SS_TAP(X_KP_5), SS_TAP(X_KP_6), SS_TAP(X_KP_7), SS_TAP(X_KP_8), SS_TAP(X_KP_9),
+            "a", "b", "c", "d", "e", "f"
+        };
+        bmp_send_string(nibble[digit]); // digit は bmp_register_hex32() から呼び出されるときに 0〜15 になっている
         return;
     }
     // send_nibble(digit);
     char str[2] = "\0\0";
-    switch (digit & 0xF) {
+    switch (digit) {
         case 0 ... 9:
             str[0] = digit + '0';
             break;

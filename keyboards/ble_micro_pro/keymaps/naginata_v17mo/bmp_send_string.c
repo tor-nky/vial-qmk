@@ -59,7 +59,7 @@ static char front_pop(void) {
     // キューが空なら退出
     if (!queue_size) return '\0';
 
-    char keycode = *queue_read_p;
+    const char keycode = *queue_read_p;
     queue_read_p++;
     queue_size--;
     // キューの折り返し
@@ -74,7 +74,7 @@ static char front_pop(void) {
 static void bmp_send_loop(void) {
     static uint32_t last_read_time = 0;
     static uint32_t interval = 0;
-    const uint32_t interval_tick = is_ble_connected() ? 4 : 8;
+    const uint32_t interval_tick = is_ble_connected() ? 5 : 8;
     // 時間前ならそのまま戻る
     if (timer_elapsed32(last_read_time) < interval) return;
 
@@ -87,18 +87,15 @@ static void bmp_send_loop(void) {
             ascii_code = front_pop();
             if (ascii_code == SS_TAP_CODE) {
                 // tap
-                uint8_t keycode = front_pop();
-                tap_code(keycode);
+                tap_code(front_pop());
                 interval += interval_tick * 2;
             } else if (ascii_code == SS_DOWN_CODE) {
                 // down
-                uint8_t keycode = front_pop();
-                register_code(keycode);
+                register_code(front_pop());
                 interval += interval_tick;
             } else if (ascii_code == SS_UP_CODE) {
                 // up
-                uint8_t keycode = front_pop();
-                unregister_code(keycode);
+                unregister_code(front_pop());
                 interval += interval_tick;
             } else if (ascii_code == SS_DELAY_CODE) {
                 // delay
