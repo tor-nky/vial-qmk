@@ -17,13 +17,13 @@
 #include QMK_KEYBOARD_H
 #include <ctype.h>
 #include <string.h>
+#include "state_controller.h"
 
 // 薙刀式
 #include "naginata.h"
 // 薙刀式
 
 #define QUEUE_SIZE_MAX  128
-#define INTERVAL_TICK   8
 
 // キュー
 static char queue[QUEUE_SIZE_MAX];
@@ -59,7 +59,7 @@ static char front_pop(void) {
     // キューが空なら退出
     if (!queue_size) return '\0';
 
-    char keycode = *queue_read_p;
+    const char keycode = *queue_read_p;
     queue_read_p++;
     queue_size--;
     // キューの折り返し
@@ -74,31 +74,29 @@ static char front_pop(void) {
 static void bmp_send_loop(void) {
     static uint32_t last_read_time = 0;
     static uint32_t interval = 0;
+    const uint32_t interval_tick = is_usb_connected() ? 8 : 4;
     // 時間前ならそのまま戻る
     if (timer_elapsed32(last_read_time) < interval) return;
 
     last_read_time = timer_read32();
     interval = 0;
-    while (interval < (INTERVAL_TICK) * 12) {
+    while (interval < 60) {
         char ascii_code = front_pop();
         if (!ascii_code) break;
         if (ascii_code == SS_QMK_PREFIX) {
             ascii_code = front_pop();
             if (ascii_code == SS_TAP_CODE) {
                 // tap
-                uint8_t keycode = front_pop();
-                tap_code(keycode);
-                interval += (INTERVAL_TICK) * 2;
+                tap_code(front_pop());
+                interval += interval_tick * 2;
             } else if (ascii_code == SS_DOWN_CODE) {
                 // down
-                uint8_t keycode = front_pop();
-                register_code(keycode);
-                interval += INTERVAL_TICK;
+                register_code(front_pop());
+                interval += interval_tick;
             } else if (ascii_code == SS_UP_CODE) {
                 // up
-                uint8_t keycode = front_pop();
-                unregister_code(keycode);
-                interval += INTERVAL_TICK;
+                unregister_code(front_pop());
+                interval += interval_tick;
             } else if (ascii_code == SS_DELAY_CODE) {
                 // delay
                 int     ms      = 0;
@@ -108,12 +106,12 @@ static void bmp_send_loop(void) {
                     ms += keycode - '0';
                     keycode = front_pop();
                 }
-                interval += ms < INTERVAL_TICK ? INTERVAL_TICK : ms;
+                interval += ms < interval_tick ? interval_tick : ms;
                 break;
             }
         } else {
             send_char(ascii_code);
-            interval += (INTERVAL_TICK) * 2;
+            interval += interval_tick * 2;
         }
     }
     // Bluetooth接続時の次回呼び出し間隔を設定
