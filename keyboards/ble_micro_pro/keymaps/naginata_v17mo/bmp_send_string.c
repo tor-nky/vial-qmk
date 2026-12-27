@@ -74,7 +74,7 @@ static char front_pop(void) {
 static void bmp_send_loop(void) {
     static uint32_t last_read_time = 0;
     static uint32_t interval = 0;
-    const uint32_t interval_tick = is_ble_connected() ? 5 : 8;
+    const uint32_t interval_tick = is_usb_connected() ? 8 : 4;
     // 時間前ならそのまま戻る
     if (timer_elapsed32(last_read_time) < interval) return;
 
