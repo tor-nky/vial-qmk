@@ -17,6 +17,7 @@
 // 参考: quantum/unicode/unicode.c
 
 #include QMK_KEYBOARD_H
+#include "state_controller.h"
 #include "utf8.h"
 #include "bmp_send_string.h"
 
@@ -88,6 +89,9 @@ void bmp_unicode_input_finish(void) {
             break;
         case UNICODE_MODE_LINUX:
             bmp_send_string(" ");
+            if (is_ble_connected()) {
+                bmp_send_string(SS_DELAY(56));
+            }
             if (unicode_saved_led_state.caps_lock) {
                 bmp_send_string(SS_TAP(X_CAPS_LOCK));
             }
