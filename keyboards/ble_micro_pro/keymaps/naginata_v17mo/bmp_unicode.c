@@ -32,8 +32,8 @@
 #endif
 
 // Delay between starting Unicode input and sending a sequence, in ms
-#ifndef BMP_UNICODE_TYPE_DELAY
-#    define BMP_UNICODE_TYPE_DELAY 10
+#ifndef UNICODE_TYPE_DELAY
+#    define UNICODE_TYPE_DELAY 10
 #endif
 
 extern unicode_config_t unicode_config;
@@ -67,7 +67,7 @@ void bmp_unicode_input_start(void) {
             if (!unicode_saved_led_state.num_lock) {
                 bmp_send_string(SS_TAP(X_NUM_LOCK));
             }
-            bmp_send_string(SS_DOWN(X_LEFT_ALT)SS_DELAY(BMP_UNICODE_TYPE_DELAY)SS_TAP(X_KP_PLUS));
+            bmp_send_string(SS_DOWN(X_LEFT_ALT)SS_DELAY(UNICODE_TYPE_DELAY)SS_TAP(X_KP_PLUS));
             break;
         case UNICODE_MODE_WINCOMPOSE:
             bmp_send_string(SS_TAP(BMP_UNICODE_KEY_WINC)"u");
@@ -78,7 +78,7 @@ void bmp_unicode_input_start(void) {
             break;
     }
 
-    bmp_send_string(SS_DELAY(BMP_UNICODE_TYPE_DELAY));
+    bmp_send_string(SS_DELAY(UNICODE_TYPE_DELAY));
 }
 
 void bmp_unicode_input_finish(void) {
