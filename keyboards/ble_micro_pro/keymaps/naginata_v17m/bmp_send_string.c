@@ -15,9 +15,8 @@
  */
 
 #include QMK_KEYBOARD_H
-#include <ctype.h>
-#include <string.h>
 #include "state_controller.h"
+#include <ctype.h>
 
 // 薙刀式
 #include "naginata.h"
@@ -106,7 +105,7 @@ static void bmp_send_loop(void) {
                     ms += keycode - '0';
                     keycode = front_pop();
                 }
-                interval += ms < interval_tick ? interval_tick : ms;
+                interval += ms > 0 && ms < interval_tick ? interval_tick : ms;
                 break;
             }
         } else {
